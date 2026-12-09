@@ -1,0 +1,299 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,shapes.geometric}
+
+% Color palette (clean academic palette)
+\definecolor{iofill}{HTML}{F8FAFC}
+\definecolor{ioborder}{HTML}{475569}
+\definecolor{prepfill}{HTML}{EFF6FF}
+\definecolor{prepborder}{HTML}{3B82F6}
+\definecolor{encfill}{HTML}{DCFCE7}
+\definecolor{encborder}{HTML}{16A34A}
+\definecolor{botfill}{HTML}{FEF3C7}
+\definecolor{botborder}{HTML}{D97706}
+\definecolor{decfill}{HTML}{E0F2FE}
+\definecolor{decborder}{HTML}{0284C7}
+\definecolor{headfill}{HTML}{F3E8FF}
+\definecolor{headborder}{HTML}{9333EA}
+\definecolor{smdmfill}{HTML}{FFE4E6}
+\definecolor{smdmborder}{HTML}{E11D48}
+\definecolor{groupbg}{HTML}{F8FAFC}
+\definecolor{groupborder}{HTML}{94A3B8}
+\definecolor{skipcolor}{HTML}{64748B}
+\definecolor{normfill}{HTML}{F1F5F9}
+\definecolor{actfill}{HTML}{E2E8F0}
+\definecolor{grufill}{HTML}{FDE68A}
+
+\tikzset{
+    >=Stealth,
+    line/.style={->, thick, draw=ioborder},
+    skip/.style={->, thick, dashed, draw=skipcolor},
+    blk/.style={
+        rectangle, rounded corners=4pt, thick,
+        minimum height=1.15cm, inner xsep=5pt, inner ysep=4pt,
+        align=center, font=\footnotesize
+    },
+    io/.style={blk, fill=iofill, draw=ioborder},
+    prep/.style={blk, fill=prepfill, draw=prepborder},
+    enc/.style={blk, fill=encfill, draw=encborder, minimum width=1.6cm},
+    bot/.style={blk, fill=botfill, draw=botborder, minimum width=1.85cm, minimum height=1.35cm},
+    dec/.style={blk, fill=decfill, draw=decborder, minimum width=1.5cm},
+    head/.style={blk, fill=headfill, draw=headborder},
+    smdm/.style={blk, fill=smdmfill, draw=smdmborder},
+    sum/.style={circle, thick, draw=ioborder, fill=white, inner sep=1pt, minimum size=0.42cm, font=\small\bfseries},
+    mul/.style={circle, thick, draw=ioborder, fill=white, inner sep=1pt, minimum size=0.42cm, font=\small\bfseries},
+    subblk/.style={
+        rectangle, rounded corners=3pt, semithick,
+        inner xsep=5pt, inner ysep=3.5pt,
+        align=center, font=\scriptsize
+    },
+    panel/.style={
+        rectangle, rounded corners=6pt, thick, dashed,
+        draw=groupborder, fill=groupbg, inner sep=8pt
+    },
+    lbl/.style={font=\scriptsize, text=ioborder},
+    paneltitle/.style={font=\small\bfseries, text=black}
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =========================================================================
+% (a) TOP-LEVEL DUOFILTER ARCHITECTURE (Folded U-Net for Slide Aspect)
+% =========================================================================
+
+% --- Row 1: Input -> Front-end -> Encoder (Left to Right) ---
+\node[font=\footnotesize] (xin) at (0,0) {$x(t)$\\[-1pt]{\tiny 16 kHz}};
+\node[io, right=0.35cm of xin] (stft) {\textbf{STFT}\\{\tiny $N{=}512,\,H{=}256$}};
+\node[prep, right=0.45cm of stft] (feat) {\textbf{Feat.}\\{\tiny $[Y_r,Y_i,|Y|^{0.3}]$}};
+\node[prep, right=0.45cm of feat] (erbbm) {\textbf{ERB BM}\\{\tiny $257 \to 128$}};
+\node[prep, right=0.45cm of erbbm] (sfe) {\textbf{SFE}\\{\tiny Unfold $k{=}3$}};
+
+\node[enc, right=0.8cm of sfe] (enc0) {\textbf{enc0}\\{\tiny $k{=}(3,3),s{=}(1,1)$}\\{\tiny $9 \to 64,\,F{=}128$}};
+\node[enc, right=0.4cm of enc0] (enc1) {\textbf{enc1}\\{\tiny $k{=}(1,3),s{=}(1,2)$}\\{\tiny $64 \to 64,\,F{=}64$}};
+\node[enc, right=0.4cm of enc1] (enc2) {\textbf{enc2}\\{\tiny $k{=}(1,3),s{=}(1,2)$}\\{\tiny $64 \to 64,\,F{=}32$}};
+\node[enc, right=0.4cm of enc2] (enc3) {\textbf{enc3}\\{\tiny $k{=}(1,3),s{=}(1,2)$}\\{\tiny $64 \to 64,\,F{=}16$}};
+
+% --- Bottleneck on the right turn ---
+\node[bot, right=0.65cm of enc3, yshift=-1.15cm] (bottleneck) {\textbf{Bottleneck}\\{\tiny ADCB ($d{=}1,2,4$)}\\{\tiny + Causal Uni-GRU}\\{\tiny + CausalConvGLU}};
+
+% --- Row 2: Decoder -> Head -> SM-DM -> iSTFT (Right to Left) ---
+\coordinate (row2y) at (0, -2.3cm);
+
+\node[sum] (sum3) at ($(enc3.south)+(0,-1.72cm)$) {$+$};
+\node[dec, left=0.32cm of sum3] (up3) {\textbf{up3}\\{\tiny $k{=}(1,3),s{=}(1,2)$}\\{\tiny $64 \to 64,\,F{=}32$}};
+\node[sum, left=0.32cm of up3] (sum2) {$+$};
+\node[dec, left=0.32cm of sum2] (up2) {\textbf{up2}\\{\tiny $k{=}(1,3),s{=}(1,2)$}\\{\tiny $64 \to 64,\,F{=}64$}};
+\node[sum, left=0.32cm of up2] (sum1) {$+$};
+\node[dec, left=0.32cm of sum1] (up1) {\textbf{up1}\\{\tiny $k{=}(1,3),s{=}(1,2)$}\\{\tiny $64 \to 64,\,F{=}128$}};
+\node[sum, left=0.32cm of up1] (sum0) {$+$};
+
+% Output Head + SM-DM + iSTFT aligned cleanly under front-end
+\node[head, left=0.45cm of sum0] (pconv) {\textbf{PConv2d}\\{\tiny $1{\times}1,\,64{\to}2$}};
+\node[head, left=0.35cm of pconv] (amptanh) {\textbf{AmpTanh}\\{\tiny $\beta\tanh(\cdot/\beta)$}\\{\tiny $\beta{=}2.0$}};
+\node[smdm, left=0.45cm of amptanh] (smdm) {\textbf{SM-DM}\\{\tiny Low: CRM}\\{\tiny High: $|M|$ BS}};
+\node[io, left=0.45cm of smdm] (istft) {\textbf{iSTFT}\\{\tiny OLA}};
+\node[font=\footnotesize, left=0.35cm of istft] (xout) {$\hat{s}(t)$};
+
+% Group boxes for Encoder & Decoder
+\begin{scope}[on background layer]
+    \node[panel, fill=encfill!25, draw=encborder!70, inner sep=6pt, fit=(enc0)(enc3), label={[yshift=1pt, font=\scriptsize\bfseries, text=encborder]above:Causal Separable Encoder ($\times 4$)}] (encbox) {};
+    \node[panel, fill=decfill!25, draw=decborder!70, inner sep=6pt, fit=(sum3)(up3)(sum2)(up2)(sum1)(up1)(sum0), label={[yshift=-1pt, font=\scriptsize\bfseries, text=decborder]below:Causal Separable Decoder ($\times 3$)}] (decbox) {};
+\end{scope}
+
+% Row 1 forward arrows
+\draw[line] (xin) -- (stft);
+\draw[line] (stft) -- node[above, lbl] {\tiny $Y$} (feat);
+\draw[line] (feat) -- (erbbm);
+\draw[line] (erbbm) -- (sfe);
+\draw[line] (sfe) -- node[above, lbl] {\tiny $9{\times}128$} (enc0);
+\draw[line] (enc0) -- (enc1);
+\draw[line] (enc1) -- (enc2);
+\draw[line] (enc2) -- (enc3);
+
+% Turn into Bottleneck and out to Decoder
+\draw[line, rounded corners=4pt] (enc3.east) -| node[above, pos=0.25, lbl] {\tiny $64{\times}16$} (bottleneck.north);
+\draw[line, rounded corners=4pt] (bottleneck.south) |- (sum3.east);
+
+% Row 2 right-to-left arrows
+\draw[line] (sum3) -- (up3);
+\draw[line] (up3) -- (sum2);
+\draw[line] (sum2) -- (up2);
+\draw[line] (up2) -- (sum1);
+\draw[line] (sum1) -- (up1);
+\draw[line] (up1) -- (sum0);
+\draw[line] (sum0) -- (pconv);
+\draw[line] (pconv) -- (amptanh);
+\draw[line] (amptanh) -- node[above, lbl] {\tiny $M_{\text{sub}}$} (smdm);
+\draw[line] (smdm) -- node[above, lbl] {\tiny $\hat{S}$} (istft);
+\draw[line] (istft) -- (xout);
+
+% Vertical skip connections (straight down from taps between enc stages!)
+\coordinate (x3tap) at ($(enc3.east)+(0.2cm,0)$);
+\coordinate (x2tap) at ($(enc2.east)!0.5!(enc3.west)$);
+\coordinate (x1tap) at ($(enc1.east)!0.5!(enc2.west)$);
+\coordinate (x0tap) at ($(enc0.east)!0.5!(enc1.west)$);
+
+\draw[skip, rounded corners=3pt] (x3tap) |- ($(sum3.north)+(0,0.45cm)$) -- (sum3.north);
+\draw[skip, rounded corners=3pt] (x2tap) |- ($(sum2.north)+(0,0.35cm)$) -- (sum2.north);
+\draw[skip, rounded corners=3pt] (x1tap) |- ($(sum1.north)+(0,0.35cm)$) -- (sum1.north);
+\draw[skip, rounded corners=3pt] (x0tap) |- ($(sum0.north)+(0,0.35cm)$) -- (sum0.north);
+
+% Direct vertical bypass for Complex Noisy Spectrum Y -> SM-DM
+\draw[line, draw=smdmborder, rounded corners=4pt] (stft.south) -- ++(0,-0.45cm) -| node[above, pos=0.65, font=\scriptsize, text=smdmborder] {$Y \in \mathbb{C}^{B\times T\times 257}$} (smdm.north);
+
+% Optional EMA norm note
+\node[font=\tiny, text=prepborder, above=0.08cm of erbbm] (emanote) {(Opt. EMA Norm)};
+
+% Section (a) caption
+\node[paneltitle] at ($(istft.west |- decbox.south)!0.5!(bottleneck.east |- decbox.south) + (0, -0.65cm)$) {(a) DuoFilter End-to-End Architecture};
+
+
+% =========================================================================
+% MIDDLE ROW: (b) ADCB_Temporal_Bottleneck (Full width under (a))
+% =========================================================================
+\coordinate (c_anchor) at ($(istft.south)+(0.5cm,-2.9cm)$);
+
+% --- Part 1: Intra-Frame (ADCB) ---
+\node[subblk, fill=normfill, draw=ioborder] (c_gn1) at (c_anchor) {\textbf{GN}};
+\node[subblk, fill=botfill, draw=botborder, right=0.35cm of c_gn1] (c_d1) {\textbf{DWConv1d}\\{\tiny $k{=}3,d{=}1$}\\{\tiny +GN+Mish+PW}};
+\node[sum, right=0.25cm of c_d1] (c_s1) {$+$};
+\node[subblk, fill=botfill, draw=botborder, right=0.25cm of c_s1] (c_d2) {\textbf{DWConv1d}\\{\tiny $k{=}3,d{=}2$}\\{\tiny +GN+Mish+PW}};
+\node[sum, right=0.25cm of c_d2] (c_s2) {$+$};
+\node[subblk, fill=botfill, draw=botborder, right=0.25cm of c_s2] (c_d4) {\textbf{DWConv1d}\\{\tiny $k{=}3,d{=}4$}\\{\tiny +GN+Mish+PW}};
+\node[sum, right=0.25cm of c_d4] (c_s3) {$+$};
+\node[subblk, fill=encfill, draw=encborder, right=0.3cm of c_s3] (c_lin1) {\textbf{Linear}};
+\node[sum, right=0.3cm of c_lin1] (c_s_adcb) {$+$};
+
+\draw[line] (c_gn1) -- (c_d1);
+\draw[line] (c_d1) -- (c_s1);
+\draw[line] (c_s1) -- (c_d2);
+\draw[line] (c_d2) -- (c_s2);
+\draw[line] (c_s2) -- (c_d4);
+\draw[line] (c_d4) -- (c_s3);
+\draw[line] (c_s3) -- (c_lin1);
+\draw[line] (c_lin1) -- (c_s_adcb);
+
+% Inner residual arcs
+\draw[line] ($(c_gn1.east)!0.5!(c_d1.west)$) -- ++(0,0.6cm) -| (c_s1.north);
+\draw[line] ($(c_s1.east)!0.5!(c_d2.west)$) -- ++(0,0.6cm) -| (c_s2.north);
+\draw[line] ($(c_s2.east)!0.5!(c_d4.west)$) -- ++(0,0.6cm) -| (c_s3.north);
+% Outer ADCB residual
+\coordinate (c_adcb_top) at ($(c_gn1.west)+(-0.18cm,0.9cm)$);
+\draw[line] ($(c_gn1.west)+(-0.55cm,0)$) node[left, font=\scriptsize] (c_x3_in) {$x_3$} -- (c_gn1.west);
+\draw[line] ($(c_gn1.west)+(-0.18cm,0)$) |- (c_adcb_top) -| (c_s_adcb.north);
+
+% --- Part 2: Inter-Frame (Causal Uni-GRU) + CausalConvGLU ---
+\coordinate (c_row2) at ($(c_gn1.south)+(0.15cm,-1.65cm)$);
+\node[subblk, fill=normfill, draw=ioborder] (c_ln) at (c_row2) {\textbf{LN}};
+\node[subblk, fill=grufill, draw=botborder, right=0.35cm of c_ln] (c_gru) {\textbf{Causal Uni-GRU}\\{\tiny $H{=}64$}};
+\node[subblk, fill=encfill, draw=encborder, right=0.35cm of c_gru] (c_lin2) {\textbf{Linear}};
+\node[sum, right=0.3cm of c_lin2] (c_s_gru) {$+$};
+
+\coordinate (c_gru_top) at ($(c_ln.west)+(-0.18cm,0.62cm)$);
+\draw[line] (c_ln) -- (c_gru);
+\draw[line] (c_gru) -- (c_lin2);
+\draw[line] (c_lin2) -- (c_s_gru);
+\draw[line] ($(c_ln.west)+(-0.18cm,0)$) |- (c_gru_top) -| (c_s_gru.north);
+
+% Connect ADCB -> Uni-GRU
+\draw[line, rounded corners=4pt] (c_s_adcb.south) -- ++(0,-0.48cm) -| ($(c_ln.west)+(-0.42cm,0)$) -- (c_ln.west);
+
+% CausalConvGLU
+\node[subblk, fill=normfill, draw=ioborder, right=0.8cm of c_s_gru] (c_gn2) {\textbf{GN}};
+\node[subblk, fill=encfill, draw=encborder, right=0.28cm of c_gn2] (c_fc1) {\textbf{PW}\\{\tiny $1{\times}1$}};
+\node[subblk, fill=botfill, draw=botborder, right=0.42cm of c_fc1, yshift=0.38cm] (c_dw3) {\textbf{Causal DW}\\{\tiny $3{\times}3$ + Mish}};
+\node[subblk, fill=actfill, draw=ioborder, right=0.42cm of c_fc1, yshift=-0.38cm] (c_sig) {$\sigma(\cdot)$};
+\node[mul, right=2.35cm of c_fc1] (c_mul) {$\otimes$};
+\node[subblk, fill=encfill, draw=encborder, right=0.28cm of c_mul] (c_fc2) {\textbf{PW}\\{\tiny $1{\times}1$}};
+\node[sum, right=0.28cm of c_fc2] (c_s_glu) {$+$};
+
+\draw[line] (c_s_gru) -- (c_gn2);
+\draw[line] (c_gn2) -- (c_fc1);
+\draw[line] (c_fc1.east) -- ++(0.18cm,0) |- (c_dw3.west);
+\draw[line] (c_fc1.east) -- ++(0.18cm,0) |- (c_sig.west);
+\draw[line] (c_dw3.east) -| (c_mul.north);
+\draw[line] (c_sig.east) -| (c_mul.south);
+\draw[line] (c_mul) -- (c_fc2);
+\draw[line] (c_fc2) -- (c_s_glu);
+\draw[line] ($(c_s_gru.east)!0.6!(c_gn2.west)$) -- ++(0,0.8cm) -| (c_s_glu.north);
+\draw[line] (c_s_glu.east) -- ++(0.45cm,0) node[right, font=\scriptsize] (c_bot_out) {bot};
+
+% Explicit labels for Intra-Frame and Inter-Frame boxes (drawn on foreground)
+\node[font=\scriptsize\bfseries, text=botborder, above=0.35cm of c_d2] (intra_lbl) {Intra-Frame (Frequency): ADCB ($BT \times C \times F$)};
+\node[font=\scriptsize\bfseries, text=botborder, below=0.32cm of c_gru] (inter_lbl) {Inter-Frame (Temporal): Causal Uni-GRU ($BF \times T \times C$)};
+\node[font=\scriptsize\bfseries, text=ioborder, below=0.22cm of c_sig] (glu_lbl) {CausalConvGLU};
+
+\begin{scope}[on background layer]
+    % Outer Bottleneck panel (drawn first, or fill=groupbg)
+    \node[panel, inner xsep=10pt, inner ysep=10pt, fit=(c_x3_in)(c_adcb_top)(c_gn1)(c_s_adcb)(intra_lbl)(c_gru_top)(c_ln)(c_s_gru)(inter_lbl)(c_s_glu)(c_bot_out)(glu_lbl)] (panelC) {};
+    % Intra-frame ADCB wrapper (drawn on top of panelC background)
+    \node[panel, fill=botfill!30, draw=botborder!80, inner xsep=7pt, inner ysep=5pt, fit=(c_adcb_top)(c_gn1)(c_s_adcb)(intra_lbl)] (intra_box) {};
+    % Inter-frame Uni-GRU wrapper (drawn on top of panelC background)
+    \node[panel, fill=grufill!30, draw=botborder!80, inner xsep=7pt, inner ysep=5pt, fit=(c_gru_top)(c_ln)(c_s_gru)(inter_lbl)] (inter_box) {};
+\end{scope}
+\node[paneltitle, below=0.18cm of panelC] {(b) ADCB\_Temporal\_Bottleneck ($C{=}64,\,F{=}16$)};
+
+
+% =========================================================================
+% BOTTOM ROW: (c) SM-DM Output Synthesis  &  (d) Causal Separable Convolutions
+% =========================================================================
+\coordinate (botrow_y) at ($(panelC.south west)+(0,-2.35cm)$);
+
+% --- (c) SM-DM Output Synthesis ---
+\node[subblk, fill=headfill, draw=headborder, anchor=west] (b_in) at (botrow_y) {$M_{\text{sub}}$\\{\tiny $(2,T,128)$}};
+
+\node[subblk, fill=smdmfill, draw=smdmborder, right=0.6cm of b_in, yshift=0.88cm] (b_low) {\textbf{Low-Band} ($0\text{--}2\text{ kHz}$)\\{\tiny Bins $0\dots 63$: Full CRM}\\{\tiny $S_{\text{low}} = Y_{\text{low}} \odot M_{\text{low}}$}};
+
+\node[subblk, fill=smdmfill, draw=smdmborder, right=0.6cm of b_in, yshift=-0.88cm] (b_mag) {\textbf{High-Band} ($2\text{--}8\text{ kHz}$)\\{\tiny $g_{\text{erb}} = \sqrt{M_r^2 + M_i^2 + \epsilon}$}\\{\tiny $(T, 64)$}};
+
+\node[subblk, fill=prepfill, draw=prepborder, right=0.38cm of b_mag] (b_bs) {\textbf{Matrix BS}\\{\tiny $g_{\text{erb}}\mathbf{W}_{\text{bs}}^T$}\\{\tiny $64 \to 193$}};
+
+\node[mul, right=0.38cm of b_bs] (b_mul) {$\times$};
+\node[font=\tiny, below=0.22cm of b_mul] (b_yhigh) {$Y_{\text{high}}$};
+
+\node[subblk, fill=iofill, draw=ioborder, right=0.45cm of b_mul, yshift=0.88cm] (b_cat) {\textbf{Concat}\\{\tiny $\hat{S} = [S_{\text{low}}, S_{\text{high}}]$}\\{\tiny $(2,T,257)$}};
+
+\draw[line] (b_in.east) -- ++(0.28cm,0) |- (b_low.west);
+\draw[line] (b_in.east) -- ++(0.28cm,0) |- (b_mag.west);
+\draw[line] (b_mag) -- (b_bs);
+\draw[line] (b_bs) -- (b_mul);
+\draw[line] (b_yhigh) -- (b_mul);
+\draw[line] (b_low.east) -| (b_cat.north);
+\draw[line] (b_mul.east) -| (b_cat.south);
+
+\begin{scope}[on background layer]
+    \node[panel, fit=(b_in)(b_low)(b_mag)(b_bs)(b_mul)(b_yhigh)(b_cat)] (panelB) {};
+\end{scope}
+\node[paneltitle, below=0.18cm of panelB] {(c) SM-DM Output Synthesis};
+
+% --- (d) Causal Separable Conv & Transposed Conv ---
+\node[subblk, fill=encfill, draw=encborder, minimum width=2.95cm, right=1.15cm of b_cat, yshift=-0.1cm] (d_enc_dw) {\textbf{Causal DWConv2d}\\{\tiny $k{=}(3,3)$ or $(1,3)$, Past Pad}};
+\node[subblk, fill=normfill, draw=ioborder, minimum width=2.95cm, below=0.2cm of d_enc_dw] (d_enc_nm1) {\textbf{GroupNorm + Mish}};
+\node[subblk, fill=encfill, draw=encborder, minimum width=2.95cm, below=0.2cm of d_enc_nm1] (d_enc_pw) {\textbf{PConv2d} ($1{\times}1$)\\{\tiny + GroupNorm + Mish}};
+
+\draw[line] (d_enc_dw) -- (d_enc_nm1);
+\draw[line] (d_enc_nm1) -- (d_enc_pw);
+
+\node[subblk, fill=decfill, draw=decborder, minimum width=2.95cm, right=0.55cm of d_enc_dw] (d_dec_pw) {\textbf{PConv2d} ($1{\times}1$)\\{\tiny + GroupNorm + Mish}};
+\node[subblk, fill=normfill, draw=ioborder, minimum width=2.95cm, below=0.2cm of d_dec_pw] (d_dec_nm) {\textbf{GroupNorm + Mish}};
+\node[subblk, fill=decfill, draw=decborder, minimum width=2.95cm, below=0.2cm of d_dec_nm] (d_dec_dw) {\textbf{Causal DWConvT2d}\\{\tiny $k{=}(1,3),\,s{=}(1,2)$}};
+
+\draw[line] (d_dec_pw) -- (d_dec_nm);
+\draw[line] (d_dec_nm) -- (d_dec_dw);
+
+\node[font=\scriptsize\bfseries, text=encborder, above=0.12cm of d_enc_dw] (d_enc_lbl) {Encoder Block};
+\node[font=\scriptsize\bfseries, text=decborder, above=0.12cm of d_dec_pw] (d_dec_lbl) {Decoder Block};
+
+\begin{scope}[on background layer]
+    \node[panel, fit=(d_enc_lbl)(d_enc_dw)(d_enc_pw)(d_dec_lbl)(d_dec_pw)(d_dec_dw), inner ysep=10pt] (panelD) {};
+\end{scope}
+\node[paneltitle, below=0.18cm of panelD] {(d) Causal Separable Convolutions};
+
+\end{tikzpicture}
+\end{document}

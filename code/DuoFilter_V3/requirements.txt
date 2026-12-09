@@ -1,0 +1,16 @@
+# Core Deep Learning & Audio
+torch>=2.0.0
+torchaudio>=2.0.0
+soundfile>=0.12.1
+numpy>=1.22.0
+
+# Speech Evaluation Metrics
+pesq>=0.0.4
+pystoi>=0.3.3
+https://github.com/schmiph2/pysepm/archive/master.zip
+
+# Analysis & Profiling
+pandas>=1.5.0
+openpyxl>=3.0.0
+matplotlib>=3.5.0
+thop>=0.1.1

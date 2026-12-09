@@ -1,0 +1,172 @@
+\documentclass[tikz,border=12pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+
+\definecolor{binbg}{HTML}{F1F5F9}
+\definecolor{binborder}{HTML}{94A3B8}
+\definecolor{activefill}{HTML}{FEF3C7}
+\definecolor{activeborder}{HTML}{D97706}
+\definecolor{centerfill}{HTML}{FDE68A}
+\definecolor{centerborder}{HTML}{B45309}
+\definecolor{d1color}{HTML}{16A34A}
+\definecolor{d2color}{HTML}{0284C7}
+\definecolor{d4color}{HTML}{9333EA}
+\definecolor{panelbg}{HTML}{F8FAFC}
+\definecolor{ioborder}{HTML}{475569}
+\definecolor{pwfill}{HTML}{DCFCE7}
+\definecolor{normfill}{HTML}{F1F5F9}
+
+\tikzset{
+    >=Stealth,
+    bin/.style={
+        rectangle, rounded corners=2pt, semithick,
+        minimum width=0.52cm, minimum height=0.52cm,
+        draw=binborder, fill=binbg, font=\tiny, inner sep=0pt
+    },
+    actbin/.style={bin, draw=activeborder, fill=activefill, font=\tiny\bfseries},
+    ctrbin/.style={bin, draw=centerborder, fill=centerfill, thick, font=\tiny\bfseries},
+    arr1/.style={->, thick, draw=d1color},
+    arr2/.style={->, thick, draw=d2color},
+    arr4/.style={->, thick, draw=d4color},
+    faint/.style={->, thin, draw=binborder!60},
+    blk/.style={
+        rectangle, rounded corners=3pt, semithick,
+        inner xsep=5pt, inner ysep=3.5pt, align=center, font=\scriptsize
+    },
+    panel/.style={
+        rectangle, rounded corners=6pt, thick, dashed,
+        draw=binborder, fill=panelbg, inner sep=8pt
+    }
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =========================================================================
+% LEFT: DILATED RECEPTIVE FIELD GRID (F = 16 Frequency Subbands, bin 8 focus)
+% =========================================================================
+\def\dx{0.62}
+
+% Row y-coordinates (bottom-up: Input -> d=1 -> d=2 -> d=4 -> Linear)
+\def\yzero{0}
+\def\yone{1.45}
+\def\ytwo{2.90}
+\def\ythree{4.35}
+
+% --- Row 0: Input (after GroupNorm) ---
+\node[font=\scriptsize\bfseries, anchor=east, text=ioborder] at (-0.45, \yzero) {Input (GN)};
+\foreach \i in {0,...,15} {
+    \ifnum\i=8
+        \node[ctrbin] (r0_\i) at (\i*\dx, \yzero) {\i};
+    \else\ifnum\i>0\ifnum\i<16
+        \node[actbin] (r0_\i) at (\i*\dx, \yzero) {\i};
+    \else
+        \node[bin] (r0_\i) at (\i*\dx, \yzero) {\i};
+    \fi\else
+        \node[bin] (r0_\i) at (\i*\dx, \yzero) {\i};
+    \fi\fi
+}
+\node[font=\tiny, text=ioborder, anchor=west] at (15*\dx + 0.38, \yzero) {$(BT \times 64 \times 16)$};
+
+% --- Row 1: Block 1 (d = 1, RF = 3) ---
+\node[font=\scriptsize\bfseries, anchor=east, text=d1color] at (-0.45, \yone) {Block 1 ($d{=}1$)};
+\foreach \i in {0,...,15} {
+    \ifnum\i=8
+        \node[ctrbin] (r1_\i) at (\i*\dx, \yone) {\i};
+    \else
+        \ifnum\i=4 \node[actbin] (r1_\i) at (\i*\dx, \yone) {\i};
+        \else\ifnum\i=6 \node[actbin] (r1_\i) at (\i*\dx, \yone) {\i};
+        \else\ifnum\i=10 \node[actbin] (r1_\i) at (\i*\dx, \yone) {\i};
+        \else\ifnum\i=12 \node[actbin] (r1_\i) at (\i*\dx, \yone) {\i};
+        \else \node[bin] (r1_\i) at (\i*\dx, \yone) {\i};
+        \fi\fi\fi\fi
+    \fi
+}
+\node[font=\tiny\bfseries, text=d1color, anchor=west] at (15*\dx + 0.38, \yone) {RF = 3 bins};
+
+% --- Row 2: Block 2 (d = 2, RF = 7) ---
+\node[font=\scriptsize\bfseries, anchor=east, text=d2color] at (-0.45, \ytwo) {Block 2 ($d{=}2$)};
+\foreach \i in {0,...,15} {
+    \ifnum\i=8
+        \node[ctrbin] (r2_\i) at (\i*\dx, \ytwo) {\i};
+    \else\ifnum\i=4
+        \node[actbin] (r2_\i) at (\i*\dx, \ytwo) {\i};
+    \else\ifnum\i=12
+        \node[actbin] (r2_\i) at (\i*\dx, \ytwo) {\i};
+    \else
+        \node[bin] (r2_\i) at (\i*\dx, \ytwo) {\i};
+    \fi\fi\fi
+}
+\node[font=\tiny\bfseries, text=d2color, anchor=west] at (15*\dx + 0.38, \ytwo) {RF = 7 bins};
+
+% --- Row 3: Block 3 (d = 4, RF = 15) ---
+\node[font=\scriptsize\bfseries, anchor=east, text=d4color] at (-0.45, \ythree) {Block 3 ($d{=}4$)};
+\foreach \i in {0,...,15} {
+    \ifnum\i=8
+        \node[ctrbin] (r3_\i) at (\i*\dx, \ythree) {\i};
+    \else
+        \node[bin] (r3_\i) at (\i*\dx, \ythree) {\i};
+    \fi
+}
+\node[font=\tiny\bfseries, text=d4color, anchor=west] at (15*\dx + 0.38, \ythree) {RF = 15/16 (93.75\%)};
+
+% --- Arrows: Input -> Block 1 (d=1) ---
+% Faint context arrows into 4, 6, 10, 12
+\foreach \s in {3,4,5}   { \draw[faint] (r0_\s.north) -- (r1_4.south); }
+\foreach \s in {5,6,7}   { \draw[faint] (r0_\s.north) -- (r1_6.south); }
+\foreach \s in {9,10,11} { \draw[faint] (r0_\s.north) -- (r1_10.south); }
+\foreach \s in {11,12,13}{ \draw[faint] (r0_\s.north) -- (r1_12.south); }
+% Highlighted d=1 into 8
+\foreach \s in {7,8,9}   { \draw[arr1] (r0_\s.north) -- (r1_8.south); }
+
+% --- Arrows: Block 1 -> Block 2 (d=2) ---
+% Faint context arrows into 4 and 12 (from 2,4,6 and 10,12,14)
+\foreach \s in {2,4,6}   { \draw[faint] (r1_\s.north) -- (r2_4.south); }
+\foreach \s in {10,12,14}{ \draw[faint] (r1_\s.north) -- (r2_12.south); }
+% Highlighted d=2 into 8 (from 6,8,10)
+\foreach \s in {6,8,10}  { \draw[arr2] (r1_\s.north) -- (r2_8.south); }
+
+% --- Arrows: Block 2 -> Block 3 (d=4) ---
+% Highlighted d=4 into 8 (from 4,8,12)
+\foreach \s in {4,8,12}  { \draw[arr4] (r2_\s.north) -- (r3_8.south); }
+
+% Bidirectional coverage brace/annotation below Row 0
+\draw[<->, thick, draw=centerborder] (r0_1.south west) ++(0,-0.25) -- node[below, font=\scriptsize\bfseries, text=centerborder] {Symmetric Bidirectional Receptive Field at Bin 8: $[1 \dots 15]$ ($\pm 7$ bins)} ($(r0_15.south east)+(0,-0.25)$);
+
+% Left title
+\node[font=\small\bfseries] at (7.5*\dx, 5.15) {(a) Dilated Receptive Field Expansion Across $F{=}16$ Subbands};
+
+
+% =========================================================================
+% RIGHT: SINGLE RESIDUAL BLOCK ANATOMY + PROJECTION
+% =========================================================================
+\coordinate (r_anchor) at (14.2, 4.35);
+
+\node[blk, fill=normfill, draw=ioborder, minimum width=2.9cm] (b_in) at (r_anchor) {\textbf{Input} $\mathbf{h}^{(l-1)}$};
+\node[blk, fill=activefill, draw=activeborder, minimum width=2.9cm, below=0.3cm of b_in] (b_dw) {\textbf{DWConv1d} ($k{=}3, d_l$)\\{\tiny Depthwise, $p{=}d_l$ ($64$ ch)}};
+\node[blk, fill=normfill, draw=ioborder, minimum width=2.9cm, below=0.25cm of b_dw] (b_gn) {\textbf{GroupNorm(4, 64) + Mish}};
+\node[blk, fill=pwfill, draw=d1color, minimum width=2.9cm, below=0.25cm of b_gn] (b_pw) {\textbf{PWConv1d} ($1{\times}1$) + \textbf{Dropout}};
+\node[circle, thick, draw=ioborder, fill=white, inner sep=1pt, minimum size=0.45cm, font=\small\bfseries, below=0.25cm of b_pw] (b_sum) {$+$};
+\node[blk, fill=normfill, draw=ioborder, minimum width=2.9cm, below=0.28cm of b_sum] (b_lin) {\textbf{Linear}($64 \to 64$) + \textbf{Reshape}};
+
+\draw[->, thick, draw=ioborder] (b_in) -- (b_dw);
+\draw[->, thick, draw=ioborder] (b_dw) -- (b_gn);
+\draw[->, thick, draw=ioborder] (b_gn) -- (b_pw);
+\draw[->, thick, draw=ioborder] (b_pw) -- (b_sum);
+\draw[->, thick, draw=ioborder] (b_sum) -- node[right, font=\tiny, text=ioborder] {after $d{=}1,2,4$} (b_lin);
+
+% Residual skip around block
+\draw[->, thick, draw=ioborder, rounded corners=4pt] (b_in.east) -- ++(0.38cm, 0) |- (b_sum.east);
+
+\begin{scope}[on background layer]
+    \node[panel, fit=(b_dw)(b_pw)(b_sum), inner xsep=14pt, inner ysep=6pt] (rpanel) {};
+\end{scope}
+\node[font=\small\bfseries] at (14.2, 5.15) {(b) Inside Each Block ($d_l \in \{1,2,4\}$)};
+
+\end{tikzpicture}
+\end{document}

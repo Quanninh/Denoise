@@ -114,10 +114,10 @@ code/DuoFilter/
 
 ### `DuoFilter.py`
 Defines the primary neural network architecture and end-to-end forward computation graph:
-- **`CausalSeparableConv2d`**: Encoder block pairing depthwise causal convolution with pointwise 1x1 convolution, Mish activation, and GroupNorm. For frequency downsampling (`enc1`, `enc2`, `enc3`), it employs a **1D kernel along the frequency axis** (`kernel_size=(1, 3)`, `stride=(1, 2)`) to eliminate cross-frame temporal smearing and minimize parameter overhead.
-- **`CausalSeparableConvTranspose2d`**: Decoder upsampling block pairing pointwise 1x1 convolution with causal depthwise transposed convolution using a **1D kernel along the frequency axis** (`kernel_size=(1, 3)`, `stride=(1, 2)`).
-- **`ADCB` (Asymmetric Dilated Convolutional Block)**: 1D depthwise dilated convolutional stack along the frequency dimension ($F=16$, $d=\{1, 2, 4\}$) with Mish, GroupNorm, and residual connections.
-- **`CausalConvGLU`**: Bottleneck channel mixer featuring depthwise 3x3 causal temporal convolution with Mish and Gated Linear Unit (GLU) sigmoid gating.
+- **`CausalSeparableConv2d`**: Encoder block pairing depthwise causal convolution with pointwise 1x1 convolution, Mish activation, and `BatchNorm2d` (strictly causal at inference with zero-overhead Conv+BN fusion). For frequency downsampling (`enc1`, `enc2`, `enc3`), it employs a **1D kernel along the frequency axis** (`kernel_size=(1, 3)`, `stride=(1, 2)`) to eliminate cross-frame temporal smearing and minimize parameter overhead.
+- **`CausalSeparableConvTranspose2d`**: Decoder upsampling block pairing pointwise 1x1 convolution with causal depthwise transposed convolution (`BatchNorm2d` + Mish) using a **1D kernel along the frequency axis** (`kernel_size=(1, 3)`, `stride=(1, 2)`).
+- **`ADCB` (Asymmetric Dilated Convolutional Block)**: 1D depthwise dilated convolutional stack along the frequency dimension ($F=16$, $d=\{1, 2, 4\}$) with Mish, strictly causal frame-wise `GroupNorm` over `(B*T, C, F)`, and residual connections.
+- **`CausalConvGLU`**: Bottleneck channel mixer featuring `BatchNorm2d` pre-normalization, depthwise 3x3 causal temporal convolution with Mish, and Gated Linear Unit (GLU) sigmoid gating.
 - **`ADCB_Temporal_Bottleneck`**: Hybrid bottleneck chaining the frequency ADCB, a strictly causal Uni-GRU across time ($H=64$), and the `CausalConvGLU`.
 - **`DuoFilter`**: Top-level `nn.Module` executing:
   $$\text{STFT} \xrightarrow{} \text{ERB BM} \xrightarrow{} \text{EMA Norm} \xrightarrow{} \text{SFE} \xrightarrow{} \text{1D-Encoder} \xrightarrow{} \text{Bottleneck} \xrightarrow{} \text{1D-Decoder} \xrightarrow{} \text{AmpTanh} \xrightarrow{} \text{SM-DM Synthesis} \xrightarrow{} \text{iSTFT}$$
@@ -130,15 +130,15 @@ Implements psychoacoustically grounded spectral domain transformations:
   - **High-band ($2\text{--}8\text{ kHz}$, bins $64\dots 256$):** 193 linear bins compressed into 64 ERB filters.
   - **`bm(x)` (Band Merging):** Projects $(B, C, T, 257) \to (B, C, T, 128)$.
   - **`bs(x)` (Band Splitting):** Reconstructs $(B, C, T, 128) \to (B, C, T, 257)$ via energy-normalized transpose weighting.
-- **`wav_to_stft(...)`**: Converts 16 kHz time-domain audio to complex STFT spectrograms ($N_{\text{fft}}=512$, $\text{hop}=256$, square-root Hann window, causal symmetric padding).
+- **`wav_to_stft(...)`**: Converts 16 kHz time-domain audio to complex STFT spectrograms ($N_{\text{fft}}=512$, $\text{hop}=256$, square-root Hann window, `center=True` with `pad_mode="constant"` zero-padding for exact 1:1 parity with a zero-initialized streaming ring buffer).
 - **`stft_to_wav(...)`**: Overlap-add inverse STFT (iSTFT) synthesis with float32 type-casting to prevent half-precision crashes under AMP (`torch.autocast`).
 
 ### `Layer.py`
 Provides reusable, causal building block layers:
-- **`get_groups(channels, max_groups=4)`**: Helper computing the largest divisor $\le 4$ for stable GroupNorm configuration.
-- **`CausalDepthwiseConv2d`**: Depthwise 2D convolution (`groups=in_ch`) using asymmetric temporal padding `(kf // 2, kf // 2, kt - 1, 0)`. When $k_t = 1$ (1D frequency kernel), temporal padding is exactly $0$, guaranteeing zero future and past time smearing.
-- **`CausalDepthwiseConvTranspose2d`**: Depthwise transposed 2D convolution with $k=(1, 3), s=(1, 2)$, frequency padding $(0, k_f // 2)$, and output padding $(0, 1)$ for frequency upsampling without time-axis dilation.
-- **`PConv2d`**: Pointwise ($1\times 1$) 2D convolution for channel expansion/reduction with optional GroupNorm and Mish activation.
+- **`get_groups(channels, max_groups=4)`**: Helper computing the largest divisor $\le 4$ for `GroupNorm` configuration (retained for backward compatibility).
+- **`CausalDepthwiseConv2d`**: Depthwise 2D convolution (`groups=in_ch`) with optional `BatchNorm2d` and Mish activation, using asymmetric temporal padding `(kf // 2, kf // 2, kt - 1, 0)`. When $k_t = 1$ (1D frequency kernel), temporal padding is exactly $0$, guaranteeing zero future and past time smearing.
+- **`CausalDepthwiseConvTranspose2d`**: Depthwise transposed 2D convolution with optional `BatchNorm2d` and Mish activation, using $k=(1, 3), s=(1, 2)$, frequency padding $(0, k_f // 2)$, and output padding $(0, 1)$ for frequency upsampling without time-axis dilation.
+- **`PConv2d`**: Pointwise ($1\times 1$) 2D convolution for channel expansion/reduction with optional `BatchNorm2d` and Mish activation.
 
 ### `EMANorm.py`
 Implements **`CausalEmaNorm`**:
