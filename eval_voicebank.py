@@ -38,8 +38,8 @@ try:
     from .model.DuoFilter import DuoFilter
     from .model.ERBFilterBank import wav_to_stft, stft_to_wav
 except (ImportError, ValueError):
-    from code.DuoFilter_V3.model.DuoFilter import DuoFilter
-    from code.DuoFilter_V3.model.ERBFilterBank import wav_to_stft, stft_to_wav
+    from code.DuoFilter_V5.model.DuoFilter import DuoFilter
+    from code.DuoFilter_V5.model.ERBFilterBank import wav_to_stft, stft_to_wav
 
 # Optional benchmark dependencies
 try:
@@ -202,8 +202,7 @@ def evaluate_vctk_demand(
             input_spec = wav_to_stft(noisy_wav, n_fft=n_fft, hop_length=hop_length, win_length=win_length, window=window)
             noisy_input = torch.stack([input_spec.real, input_spec.imag], dim=1)  # [1, 2, T, 257]
 
-            with torch.amp.autocast(device.type, enabled=(device.type == "cuda")):
-                enhanced_stft = model(noisy_input)
+            enhanced_stft = model(noisy_input)
 
             # Inverse STFT (cast to float for safety)
             enhanced_cplx = torch.complex(enhanced_stft[:, 0].float(), enhanced_stft[:, 1].float())
@@ -464,20 +463,32 @@ def main():
     if args.save_csv:
         print(f" CSV Results Log : {args.save_csv}")
 
-    # 1. Instantiate DuoFilter Model
-    model = DuoFilter(
-        beta=args.beta,
-        use_skip_pconv=False,
-        dropout_p=0.0,
-        use_ema_norm=False,
-        use_sm_dm=True
-    ).to(device)
-
-    # 2. Load Checkpoint
+    # 1. Load Checkpoint & Instantiate DuoFilter V5 Model
     checkpoint_path = args.checkpoint
+    checkpoint = None
+    model_kwargs = {
+        "beta": args.beta,
+        "use_skip_pconv": False,
+        "dropout_p": 0.0,
+        "use_ema_norm": False,
+        "use_sm_dm": True,
+        "c_enc": 64,
+        "bot_channels": 48,
+        "num_bot_blocks": 2,
+        "num_downsamples": 2,
+        "layer_scale_init": 0.1,
+    }
+
     if checkpoint_path and os.path.exists(checkpoint_path):
         print(f" Loading model weights from: {checkpoint_path}")
         checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+        if isinstance(checkpoint, dict) and checkpoint.get("model_config"):
+            model_kwargs.update(checkpoint["model_config"])
+            model_kwargs["dropout_p"] = 0.0
+
+    model = DuoFilter(**model_kwargs).to(device)
+
+    if checkpoint is not None:
         if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
             model.load_state_dict(checkpoint["model_state_dict"])
         elif isinstance(checkpoint, dict):

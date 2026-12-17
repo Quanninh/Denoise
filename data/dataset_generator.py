@@ -27,7 +27,6 @@ class DynamicMixingDataset(Dataset):
         rir_dir: Optional[str] = None,
         filterbank: Optional[Any] = None,
         segment_samples: int = 48000,
-        samples_per_virtual_epoch: Optional[int] = None,
         flag: bool = False,
     ):
         super().__init__()
@@ -41,8 +40,7 @@ class DynamicMixingDataset(Dataset):
 
         self.segment_samples = segment_samples
         self.filterbank = filterbank
-        self.flag = flag  
-        self.samples_per_virtual_epoch = samples_per_virtual_epoch
+        self.flag = flag
 
         # Volume baseline & floating variation (+/- 10 dB -> -35 to -15 dBFS)
         self.target_dB_FS = -25.0
@@ -56,32 +54,39 @@ class DynamicMixingDataset(Dataset):
         return len(self.clean_files)
     
     def _load_and_crop(
-            self, path: str, rng: random.Random, target_sr: int = 16000, target_samples: int = 48000
-        ) -> Tensor:
-            """Reads audio, downmixes to mono, crops/pads to target length, and resamples."""
-            wav_np, sr = sf.read(path, dtype='float32')
-            wav = torch.from_numpy(wav_np).float()
-    
-            # Downmix to mono
-            if wav.ndim == 2:
-                wav = wav.mean(dim=1)
-            
-            orig_length = int(target_samples * (sr / target_sr))
-            # Crop first at original sample rate
-            if wav.shape[-1] > orig_length:
-                start = rng.randint(0, wav.shape[-1] - orig_length)
-                wav = wav[start : start + orig_length]
-            else:
-                wav = F.pad(wav, (0, orig_length - wav.shape[-1]))
-            # Resample second
-            if sr != target_sr:
-                wav = torchaudio.functional.resample(wav, orig_freq=sr, new_freq=target_sr)
-            # Guarantee exact target_samples length
-            if wav.shape[-1] > target_samples:
-                wav = wav[..., :target_samples]
-            elif wav.shape[-1] < target_samples:
-                wav = F.pad(wav, (0, target_samples - wav.shape[-1]))
-            return wav.unsqueeze(0)  # Shape: [1, L]
+        self, path: str, rng: random.Random, target_sr: int = 16000, target_samples: int = 48000
+    ) -> Tensor:
+        """Reads only the required random crop from disk, downmixes to mono, and resamples."""
+        info = sf.info(path)
+        sr = info.samplerate
+        total_frames = info.frames
+        orig_length = int(target_samples * (sr / target_sr))
+
+        if total_frames > orig_length:
+            start = rng.randint(0, total_frames - orig_length)
+            wav_np, _ = sf.read(path, start=start, frames=orig_length, dtype="float32", always_2d=False)
+        else:
+            wav_np, _ = sf.read(path, dtype="float32", always_2d=False)
+
+        wav = torch.from_numpy(wav_np).float()
+
+        # Downmix to mono
+        if wav.ndim == 2:
+            wav = wav.mean(dim=1)
+
+        if wav.shape[-1] < orig_length:
+            wav = F.pad(wav, (0, orig_length - wav.shape[-1]))
+
+        # Resample if needed
+        if sr != target_sr:
+            wav = torchaudio.functional.resample(wav, orig_freq=sr, new_freq=target_sr)
+
+        # Guarantee exact target_samples length
+        if wav.shape[-1] > target_samples:
+            wav = wav[..., :target_samples]
+        elif wav.shape[-1] < target_samples:
+            wav = F.pad(wav, (0, target_samples - wav.shape[-1]))
+        return wav.unsqueeze(0)  # Shape: [1, L]
     
     def _load_rir(self, path: str, target_sr: int = 16000, target_samples: int = 16000) -> Tensor:
         """Loads RIR starting from sample 0 to preserve direct-path impulse response."""
@@ -268,18 +273,13 @@ class DynamicMixingDataset(Dataset):
             n_wav = self._load_and_crop(self.noise_files[n_idx], rng, target_samples=self.segment_samples)
             noise_mixture += n_wav
 
-        # 5. Secondary interfering talker (SIR 3 to 10 dB)
+        # 5. Secondary interfering talker (disabled)
         interf_wav = None
         sir_db = None
-        if rng.random() < 0.5:
-            interf_idx = rng.randint(0, len(self.clean_files) - 1)
-            if interf_idx != idx:
-                interf_wav = self._load_and_crop(self.clean_files[interf_idx], rng, target_samples=self.segment_samples)
-                sir_db = rng.uniform(3.0, 10.0)
 
         # 6. SNR & SIR acoustic mixing
-        # target_snr_db = rng.choice(self.snr_levels)
-        target_snr_db = rng.uniform(-5.0, 15.0)
+        target_snr_db = rng.choice(self.snr_levels)
+        # target_snr_db = rng.uniform(-5.0, 20.0)
         noisy_wav, clean_target = self.snr_mix(
             clean_wav, noise_mixture, target_snr_db, rir_wav, interf_wav, sir_db, rng
         )

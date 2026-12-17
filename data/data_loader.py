@@ -7,7 +7,7 @@ from torch.utils.data import DataLoader, Dataset, Sampler
 try:
     from .dataset_generator import DynamicMixingDataset
 except (ImportError, ValueError):
-    from code.DuoFilter.data.dataset_generator import DynamicMixingDataset
+    from code.DuoFilter_V5.data.dataset_generator import DynamicMixingDataset
 
 # Default Hyperparameters & Paths
 batch_size = 64
@@ -53,6 +53,26 @@ class VirtualEpochSampler(Sampler[int]):
 
     def __len__(self) -> int:
         return self.samples_per_virtual_epoch
+
+    def state_dict(self) -> dict:
+        return {
+            "pool": list(self._pool),
+            "cursor": self._cursor,
+            "rng_state": self._rng.getstate(),
+            "num_physical_samples": self.num_physical_samples,
+        }
+
+    def load_state_dict(self, state: dict) -> None:
+        if state.get("num_physical_samples") == self.num_physical_samples:
+            self._pool = list(state["pool"])
+            self._cursor = int(state["cursor"])
+            self._rng.setstate(state["rng_state"])
+        else:
+            # Dataset size changed between runs; advance RNG to avoid repeating epoch 0
+            self._rng.setstate(state["rng_state"])
+            if self.shuffle:
+                self._rng.shuffle(self._pool)
+            self._cursor = 0
 
 
 def worker_init_fn(worker_id: int):
@@ -129,7 +149,3 @@ def get_dataloaders(
     )
 
     return train_loader, val_loader
-
-
-# Initialize module-level loaders if paths exist
-train_loader, val_loader = get_dataloaders()

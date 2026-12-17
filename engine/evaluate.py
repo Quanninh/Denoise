@@ -6,7 +6,7 @@ from torch.utils.data import DataLoader
 try:
     from ..model.ERBFilterBank import wav_to_stft, stft_to_wav
 except (ImportError, ValueError):
-    from code.DuoFilter_V3.model.ERBFilterBank import wav_to_stft, stft_to_wav
+    from code.DuoFilter_V5.model.ERBFilterBank import wav_to_stft, stft_to_wav
 
 
 @torch.no_grad()
@@ -17,7 +17,7 @@ def evaluate_model(
     window: Tensor,
     device: torch.device,
 ) -> float:
-    """Evaluates validation loss on a DataLoader using MultiResolutionNormLoss."""
+    """Evaluates validation loss on a DataLoader using MultiResolutionNormLoss in pure FP32."""
     model.eval()
     total_val_loss = 0.0
     total_batches = 0
@@ -34,23 +34,25 @@ def evaluate_model(
         noisy_input = torch.stack([noisy_spec.real, noisy_spec.imag], dim=1)
         clean_stft = torch.stack([clean_spec.real, clean_spec.imag], dim=1)
 
-        # 2. Forward inference through model
-        with torch.amp.autocast(device.type, enabled=(device.type == "cuda")):
-            enhanced_stft = model(noisy_input)
+        # 2. Forward inference through model in FP32
+        enhanced_stft = model(noisy_input)
 
-            # 3. Time synthesis via iSTFT
-            enhanced_cplx = torch.complex(enhanced_stft[:, 0].float(), enhanced_stft[:, 1].float())
-            s_hat_time = stft_to_wav(
-                enhanced_cplx,
-                n_fft=512,
-                hop_length=256,
-                win_length=512,
-                window=window.float(),
-                length=wav_len,
-            )
+        # 3. Time synthesis via iSTFT & Loss in FP32
+        enhanced_stft_fp32 = enhanced_stft.float()
+        enhanced_cplx = torch.complex(enhanced_stft_fp32[:, 0], enhanced_stft_fp32[:, 1])
+        s_hat_time = stft_to_wav(
+            enhanced_cplx,
+            n_fft=512,
+            hop_length=256,
+            win_length=512,
+            window=window.float(),
+            length=wav_len,
+        )
 
-            # 4. Multi-Resolution Inside-Norm Loss
-            loss = criterion(enhanced_stft, clean_stft, s_hat_time.unsqueeze(1), clean_target.unsqueeze(1))
+        # 4. Multi-Resolution Inside-Norm Loss
+        loss = criterion(
+            enhanced_stft_fp32, clean_stft.float(), s_hat_time.unsqueeze(1), clean_target.float().unsqueeze(1)
+        )
 
         total_val_loss += loss.item()
         total_batches += 1

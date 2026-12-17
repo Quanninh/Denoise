@@ -1,20 +1,24 @@
-"""DuoFilter Modular Implementation."""
+"""DuoFilter V5 Modular Implementation."""
 
 from .model.ERBFilterBank import ERBFilterBank, wav_to_stft, stft_to_wav
 from .model.EMANorm import CausalEmaNorm
 from .model.Layer import (
     get_groups,
+    CustomLayerNorm,
+    LayerScale,
     CausalDepthwiseConv2d,
     CausalDepthwiseConvTranspose2d,
-    PConv2d
+    PConv2d,
 )
 from .model.DuoFilter import (
     CausalSeparableConv2d,
     CausalSeparableConvTranspose2d,
     ADCB,
     CausalConvGLU,
+    ADCB_Temporal_Block,
     ADCB_Temporal_Bottleneck,
-    DuoFilter
+    DuoFilter,
+    build_optimizer_param_groups,
 )
 from .loss.loss import MultiResolutionNormLoss
 from .data.dataset_generator import DynamicMixingDataset
@@ -27,7 +31,7 @@ from .eval_voicebank import (
     calculate_pesq,
     print_model_complexity,
     evaluate_vctk_demand,
-    main as run_voicebank_eval
+    main as run_voicebank_eval,
 )
 
 __all__ = [
@@ -36,6 +40,8 @@ __all__ = [
     "stft_to_wav",
     "CausalEmaNorm",
     "get_groups",
+    "CustomLayerNorm",
+    "LayerScale",
     "CausalDepthwiseConv2d",
     "CausalDepthwiseConvTranspose2d",
     "PConv2d",
@@ -43,8 +49,10 @@ __all__ = [
     "CausalSeparableConvTranspose2d",
     "ADCB",
     "CausalConvGLU",
+    "ADCB_Temporal_Block",
     "ADCB_Temporal_Bottleneck",
     "DuoFilter",
+    "build_optimizer_param_groups",
     "MultiResolutionNormLoss",
     "DynamicMixingDataset",
     "VirtualEpochSampler",
