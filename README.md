@@ -9,45 +9,18 @@
 
 ## 📑 Table of Contents
 - [1. Executive Summary & Core Innovations](#1-executive-summary--core-innovations)
-- [2. Directory Structure](#2-directory-structure)
-- [3. The Use of Each File (Module Breakdown)](#3-the-use-of-each-file-module-breakdown)
-  - [`DuoFilter.py`](#duofilterpy)
-  - [`ERBFilterBank.py`](#erbfilterbankpy)
-  - [`Layer.py`](#layerpy)
-  - [`EMANorm.py`](#emanormpy)
-  - [`loss.py`](#losspy)
-  - [`dataset_generator.py`](#dataset_generatorpy)
-  - [`data_loader.py`](#data_loaderpy)
-  - [`train.py`](#trainpy)
-  - [`evaluate.py`](#evaluatepy)
-  - [`eval_voicebank.py`](#eval_voicebankpy)
-  - [`model.ipynb`](#modelipynb)
-  - [`requirements.txt`](#requirementstxt)
-  - [`checkpoint/duofilter_best_model.ckpt`](#checkpointduofilter_best_modelckpt)
-- [4. Environment Setup & Installation](#4-environment-setup--installation)
-  - [Step 1: Create Virtual Environment](#step-1-create-virtual-environment)
-  - [Step 2: Install PyTorch & Torchaudio](#step-2-install-pytorch--torchaudio)
-  - [Step 3: Install Project Dependencies](#step-3-install-project-dependencies)
-  - [Step 4: Verify Installation](#step-4-verify-installation)
-- [5. Dataset Preparation & Sources](#5-dataset-preparation--sources)
-- [6. How to Run DuoFilter](#6-how-to-run-duofilter)
-  - [A. Audio Enhancement / Denoising (Inference)](#a-audio-enhancement--denoising-inference)
-  - [B. Batch Directory Enhancement](#b-batch-directory-enhancement)
-  - [C. Model Training from Scratch](#c-model-training-from-scratch)
-  - [D. VoiceBank+DEMAND Objective Evaluation](#d-voicebankdemand-objective-evaluation)
-  - [E. Running with Interactive Notebook (`model.ipynb`)](#e-running-with-interactive-notebook-modelipynb)
-- [7. End-to-End System Pipeline & Tensor Flowchart](#7-end-to-end-system-pipeline--tensor-flowchart)
-- [8. Mathematical Methodology & Formulations](#8-mathematical-methodology--formulations)
-  - [8.1 Causal Depthwise-Separable Formulation (DeepFilterNet Heritage)](#81-causal-depthwise-separable-formulation-deepfilternet-heritage)
-  - [8.2 1D Frequency-Axis Downsampling & Upsampling Kernels](#82-1d-frequency-axis-downsampling--upsampling-kernels)
-  - [8.3 Subband Magnitude Decoupled Masking (SM-DM) Pipeline Output](#83-subband-magnitude-decoupled-masking-sm-dm-pipeline-output)
-  - [8.4 Auditory Masking Threshold (AMT) & Asymmetric Focal Loss](#84-auditory-masking-threshold-amt--asymmetric-focal-loss)
-  - [8.5 Asymmetric Dilated Convolutional Block (ADCB)](#85-asymmetric-dilated-convolutional-block-adcb)
-  - [8.6 Glasberg & Moore (1990) Psychoacoustic ERB Warping](#86-glasberg--moore-1990-psychoacoustic-erb-warping)
-  - [8.7 Amplified Complex Ratio Masking ($\beta = 2.0$)](#87-amplified-complex-ratio-masking-beta--20)
-- [9. Layer-by-Layer Dimension Mapping & Parameter Budget](#9-layer-by-layer-dimension-mapping--parameter-budget)
-- [10. Empirical Benchmark Results (VoiceBank + DEMAND)](#10-empirical-benchmark-results-voicebank--demand)
-- [11. References](#11-references)
+- [2. End-to-End System Pipeline & Tensor Flowchart](#2-end-to-end-system-pipeline--tensor-flowchart)
+- [3. Mathematical Methodology & Formulations](#3-mathematical-methodology--formulations)
+  - [3.1 Causal Depthwise-Separable Formulation (DeepFilterNet Heritage)](#31-causal-depthwise-separable-formulation-deepfilternet-heritage)
+  - [3.2 1D Frequency-Axis Downsampling & Upsampling Kernels](#32-1d-frequency-axis-downsampling--upsampling-kernels)
+  - [3.3 Subband Magnitude Decoupled Masking (SM-DM) Pipeline Output](#33-subband-magnitude-decoupled-masking-sm-dm-pipeline-output)
+  - [3.4 Auditory Masking Threshold (AMT) & Asymmetric Focal Loss](#34-auditory-masking-threshold-amt--asymmetric-focal-loss)
+  - [3.5 Asymmetric Dilated Convolutional Block (ADCB)](#35-asymmetric-dilated-convolutional-block-adcb)
+  - [3.6 Glasberg & Moore (1990) Psychoacoustic ERB Warping](#36-glasberg--moore-1990-psychoacoustic-erb-warping)
+  - [3.7 Amplified Complex Ratio Masking ($\beta = 2.0$)](#37-amplified-complex-ratio-masking-beta--20)
+- [4. Layer-by-Layer Dimension Mapping & Parameter Budget](#4-layer-by-layer-dimension-mapping--parameter-budget)
+- [5. Empirical Benchmark Results (VoiceBank + DEMAND)](#5-empirical-benchmark-results-voicebank--demand)
+- [6. References](#6-references)
 
 ---
 
@@ -83,438 +56,7 @@ By synthesizing **DeepFilterNet Stage 1's Depthwise-Separable Convolutional topo
 
 ---
 
-## 2. Directory Structure
-
-The directory layout of `code/DuoFilter/` is organized as follows:
-
-```text
-code/DuoFilter/
-├── README.md                      # Comprehensive technical specification & operational guide
-├── requirements.txt               # Python package dependencies & version pins
-├── __init__.py                    # Module export definitions
-├── DuoFilter.py                   # Top-level neural network architecture & subband pipeline
-├── ERBFilterBank.py               # Psychoacoustic ERB filterbank (BM/BS) & STFT / iSTFT routines
-├── Layer.py                       # Causal depthwise, transposed, and pointwise convolutional layers
-├── EMANorm.py                     # Numerically stable Causal Exponential Moving Average normalizer
-├── loss.py                        # Auditory Masking Threshold (AMT) & Multi-Resolution Loss
-├── dataset_generator.py           # Dynamic mixing dataset with Biquad, Declipping, EQ & Noise
-├── data_loader.py                 # PyTorch DataLoader factory with multi-worker pinning
-├── train.py                       # Modular mixed-precision training loop with checkpointing
-├── evaluate.py                    # Objective benchmark suite (PESQ, STOI, SI-SDR, CSIG, CBAK, COVL)
-├── eval_voicebank.py              # CLI executable for full VoiceBank+DEMAND test set evaluation
-├── main.py                        # Central CLI entry point for training, evaluation, and profiling
-├── model.ipynb                    # End-to-end interactive training, evaluation & demo notebook
-└── checkpoint/
-    └── duofilter_best_model.ckpt  # Pretrained model checkpoint (state_dict & optimizer)
-```
-
----
-
-## 3. The Use of Each File (Module Breakdown)
-
-### `DuoFilter.py`
-Defines the primary neural network architecture and end-to-end forward computation graph:
-- **`CausalSeparableConv2d`**: Encoder block pairing depthwise causal convolution with pointwise 1x1 convolution, Mish activation, and `BatchNorm2d` (strictly causal at inference with zero-overhead Conv+BN fusion). For frequency downsampling (`enc1`, `enc2`, `enc3`), it employs a **1D kernel along the frequency axis** (`kernel_size=(1, 3)`, `stride=(1, 2)`) to eliminate cross-frame temporal smearing and minimize parameter overhead.
-- **`CausalSeparableConvTranspose2d`**: Decoder upsampling block pairing pointwise 1x1 convolution with causal depthwise transposed convolution (`BatchNorm2d` + Mish) using a **1D kernel along the frequency axis** (`kernel_size=(1, 3)`, `stride=(1, 2)`).
-- **`ADCB` (Asymmetric Dilated Convolutional Block)**: 1D depthwise dilated convolutional stack along the frequency dimension ($F=16$, $d=\{1, 2, 4\}$) with Mish, strictly causal frame-wise `GroupNorm` over `(B*T, C, F)`, and residual connections.
-- **`CausalConvGLU`**: Bottleneck channel mixer featuring `BatchNorm2d` pre-normalization, depthwise 3x3 causal temporal convolution with Mish, and Gated Linear Unit (GLU) sigmoid gating.
-- **`ADCB_Temporal_Bottleneck`**: Hybrid bottleneck chaining the frequency ADCB, a strictly causal Uni-GRU across time ($H=64$), and the `CausalConvGLU`.
-- **`DuoFilter`**: Top-level `nn.Module` executing:
-  $$\text{STFT} \xrightarrow{} \text{ERB BM} \xrightarrow{} \text{EMA Norm} \xrightarrow{} \text{SFE} \xrightarrow{} \text{1D-Encoder} \xrightarrow{} \text{Bottleneck} \xrightarrow{} \text{1D-Decoder} \xrightarrow{} \text{AmpTanh} \xrightarrow{} \text{SM-DM Synthesis} \xrightarrow{} \text{iSTFT}$$
-  - **SM-DM Output Mode (`use_sm_dm=True`, default):** Bifurcates mask application at 2 kHz. Low frequencies ($0\text{--}2\text{ kHz}$) receive full CRM, while high frequencies ($2\text{--}8\text{ kHz}$) use Euclidean subband magnitude projection for real envelope scaling, preserving 100% of the natural input phase.
-
-### `ERBFilterBank.py`
-Implements psychoacoustically grounded spectral domain transformations:
-- **`ERBFilterBank`**: Constructs Glasberg & Moore (1990) triangular ERB filters:
-  - **Low-band ($0\text{--}2\text{ kHz}$, bins $0\dots 63$):** 1:1 Identity mapping preserving harmonic pitch structures.
-  - **High-band ($2\text{--}8\text{ kHz}$, bins $64\dots 256$):** 193 linear bins compressed into 64 ERB filters.
-  - **`bm(x)` (Band Merging):** Projects $(B, C, T, 257) \to (B, C, T, 128)$.
-  - **`bs(x)` (Band Splitting):** Reconstructs $(B, C, T, 128) \to (B, C, T, 257)$ via energy-normalized transpose weighting.
-- **`wav_to_stft(...)`**: Converts 16 kHz time-domain audio to complex STFT spectrograms ($N_{\text{fft}}=512$, $\text{hop}=256$, square-root Hann window, `center=True` with `pad_mode="constant"` zero-padding for exact 1:1 parity with a zero-initialized streaming ring buffer).
-- **`stft_to_wav(...)`**: Overlap-add inverse STFT (iSTFT) synthesis with float32 type-casting to prevent half-precision crashes under AMP (`torch.autocast`).
-
-### `Layer.py`
-Provides reusable, causal building block layers:
-- **`get_groups(channels, max_groups=4)`**: Helper computing the largest divisor $\le 4$ for `GroupNorm` configuration (retained for backward compatibility).
-- **`CausalDepthwiseConv2d`**: Depthwise 2D convolution (`groups=in_ch`) with optional `BatchNorm2d` and Mish activation, using asymmetric temporal padding `(kf // 2, kf // 2, kt - 1, 0)`. When $k_t = 1$ (1D frequency kernel), temporal padding is exactly $0$, guaranteeing zero future and past time smearing.
-- **`CausalDepthwiseConvTranspose2d`**: Depthwise transposed 2D convolution with optional `BatchNorm2d` and Mish activation, using $k=(1, 3), s=(1, 2)$, frequency padding $(0, k_f // 2)$, and output padding $(0, 1)$ for frequency upsampling without time-axis dilation.
-- **`PConv2d`**: Pointwise ($1\times 1$) 2D convolution for channel expansion/reduction with optional `BatchNorm2d` and Mish activation.
-
-### `EMANorm.py`
-Implements **`CausalEmaNorm`**:
-- Tracks running mean and variance online across the time frames $t \in [0, T-1]$ using causal momentum recursion ($\alpha = 0.99$, $\epsilon = 10^{-5}$).
-- Zero future frame leakage, ensuring strict online streaming compatibility and preventing FP16 activation overflow.
-
-### `loss.py`
-Implements **`MultiResolutionNormLoss`** (Auditory Masking Threshold & Asymmetric Focal Loss):
-- **Frequency Pre-Emphasis Weighting $\mathbf{w}(f)$:** Compensates for $1/f$ spectral roll-off via $\mathbf{w}(f) = 1.0 + \gamma \log_{10}(1 + f / f_0)$ ($\gamma = 1.5, f_0 = 1000\text{ Hz}$).
-- **Asymmetric Focal Magnitude Penalty $\Phi(\hat{A}, A)$:** Penalizes speech over-suppression with factor $\mu = 2.0$ when $\hat{A} < A$, preventing speech muffling.
-- **Inside-Norm Stabilized Complex Loss:** Complex STFT MSE loss with inside-norm power compression ($c = 0.3, \epsilon = 10^{-6}$).
-- **Multi-Resolution Spectral Loss $\mathcal{L}_{\text{MR}}$:** Waveform multi-resolution STFT L1 loss evaluated across FFT sizes $\{256, 512, 1024\}$ and hop sizes $\{128, 256, 512\}$.
-
-### `dataset_generator.py`
-Implements **`DynamicMixingDataset`**:
-- High-fidelity on-the-fly speech simulation pipeline for training and evaluation.
-- **2nd-Order Biquad Filtering:** Simulates microphone enclosures, protective grilles, and transducer frequency coloration.
-- **Dynamic Declipping:** Introduces random peak saturation targeting SDR $\in [0, 20]\text{ dB}$ to train non-linear peak restoration.
-- **3-Band Parametric EQ:** Injects low-shelf, peaking bell, and high-shelf equalization to simulate speaker vocal timbre variations.
-- **Interfering Talker Modeling:** Mixes overlapping secondary speech at $\text{SIR} \in [-5, 10]\text{ dB}$ to emulate cocktail-party environments.
-- **Dynamic Multi-Noise Mixture & RIR Simulation:** Concurrently mixes 1 to 5 random noise sources and applies Room Impulse Responses (50% probability, partitioned into early reflections target $\le 50\text{ ms}$).
-
-### `data_loader.py`
-Factory utilities constructing training and validation DataLoaders with deterministic seeding for validation, pinned memory, and configurable worker counts.
-
-### `train.py`
-Production-grade training loop featuring automatic mixed precision (`torch.amp.autocast`), gradient scaling, gradient norm clipping ($5.0$), and epoch-level checkpoint serialization.
-
-### `evaluate.py` & `eval_voicebank.py`
-Comprehensive evaluation harness computing PESQ (Wideband ITU-T P.862.2), STOI, SI-SDR, and pysepm composite metrics (CSIG, CBAK, COVL), along with `thop` parameter and MAC complexity profiling.
-
-### `model.ipynb`
-Interactive Jupyter Notebook containing end-to-end data preparation, training visualization, audio player widgets, and benchmark execution.
-
-### `requirements.txt`
-Specifies package dependencies:
-- Deep learning & DSP: `torch>=2.0.0`, `torchaudio>=2.0.0`, `soundfile>=0.12.1`, `numpy>=1.22.0`.
-- Speech evaluation: `pesq>=0.0.4`, `pystoi>=0.3.3`, `pysepm`.
-- Profiling & analysis: `thop>=0.1.1`, `pandas>=1.5.0`, `matplotlib>=3.5.0`, `openpyxl>=3.0.0`.
-
-### `checkpoint/duofilter_best_model.ckpt`
-The official pretrained model checkpoint (size: $\approx 1.2\text{ MB}$, $88,613$ parameters).
-
----
-
-## 4. Environment Setup & Installation
-
-### Step 1: Create Virtual Environment
-We recommend **Python 3.10** for compatibility with `pesq`, `pystoi`, and `pysepm`:
-
-```bash
-# Using Conda:
-conda create -n duofilter python=3.10 -y
-conda activate duofilter
-
-# Or using venv:
-python3.10 -m venv .venv
-source .venv/bin/activate
-```
-
-### Step 2: Install PyTorch & Torchaudio
-Select the appropriate command for your hardware:
-
-- **Linux / Windows with CUDA (Recommended for Training):**
-  ```bash
-  pip install torch>=2.0.0 torchaudio>=2.0.0 --index-url https://download.pytorch.org/whl/cu121
-  ```
-- **macOS (Apple Silicon M1/M2/M3/M4 via MPS) or CPU-only:**
-  ```bash
-  pip install torch>=2.0.0 torchaudio>=2.0.0
-  ```
-
-### Step 3: Install Project Dependencies
-Navigate to `code/DuoFilter/` and install:
-
-```bash
-cd code/DuoFilter/
-pip install -r requirements.txt
-```
-
-> [!NOTE]
-> `pysepm` is compiled directly from GitHub to support composite metrics (CSIG, CBAK, COVL). If your system lacks a C compiler, install Xcode Command Line Tools on macOS (`xcode-select --install`) or build-essential on Linux (`sudo apt-get install build-essential`).
-
-### Step 4: Verify Installation
-Verify that all packages and CUDA / MPS accelerators are correctly detected:
-
-```bash
-python -c "import torch, torchaudio, soundfile, pesq, pystoi; print('PyTorch version:', torch.__version__); print('CUDA available:', torch.cuda.is_available()); print('MPS available:', torch.backends.mps.is_available())"
-```
-
----
-
-## 5. Dataset Preparation & Sources
-
-All training and evaluation datasets used in this work are hosted on Kaggle under user **`quanninhhoang`**:
-
-| Dataset | Kaggle Handle | Description |
-|:---|:---|:---|
-| **Clean Speech** | `quanninhhoang/dns-cleanspeech-dataset` | Clean speech recordings from DNS Challenge (`train/`, `val/`, `test/`) |
-| **Noise Corpus** | `quanninhhoang/dns-noise-dataset` | Environmental noises across diverse scenarios (`train/`, `val/`, `test/`) |
-| **Room Impulse Responses (RIR)** | `quanninhhoang/dns-impulse-dataset` | Simulated and measured RIR files for reverberation modeling |
-| **VoiceBank + DEMAND** | `quanninhhoang/voicebank-demand` | Standard speech enhancement benchmark (`clean_testset_wav/`, `noisy_testset_wav/`) |
-
-To download datasets locally using the Kaggle CLI:
-```bash
-kaggle datasets download -d quanninhhoang/voicebank-demand --unzip -p data/voicebank_demand
-kaggle datasets download -d quanninhhoang/dns-cleanspeech-dataset --unzip -p data/clean
-kaggle datasets download -d quanninhhoang/dns-noise-dataset --unzip -p data/noise
-kaggle datasets download -d quanninhhoang/dns-impulse-dataset --unzip -p data/rir
-```
-
----
-
-## 6. How to Run DuoFilter
-
-All commands below assume you are operating in the `code/DuoFilter/` directory:
-```bash
-cd code/DuoFilter
-```
-
----
-
-### A. Audio Enhancement / Denoising (Inference)
-
-Here is a complete, self-contained Python script to enhance a noisy audio file using the pretrained checkpoint with the **SM-DM Decoupled Pipeline Output**:
-
-```python
-import os
-import torch
-import torchaudio
-import soundfile as sf
-from DuoFilter import DuoFilter
-from ERBFilterBank import wav_to_stft, stft_to_wav
-
-def enhance_audio(
-    input_wav_path: str,
-    output_wav_path: str,
-    checkpoint_path: str = "checkpoint/duofilter_best_model.ckpt",
-    sample_rate: int = 16000,
-    device: str = "auto"
-):
-    # 1. Device selection
-    if device == "auto":
-        dev = torch.device("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
-    else:
-        dev = torch.device(device)
-    print(f"Executing inference on: {dev}")
-
-    # 2. Instantiate DuoFilter model (SM-DM enabled by default)
-    model = DuoFilter(
-        beta=2.0,
-        use_skip_pconv=False,
-        dropout_p=0.0,
-        use_ema_norm=True,
-        use_sm_dm=True  # Enables Subband Magnitude Decoupled Masking
-    ).to(dev)
-
-    # 3. Load pretrained checkpoint
-    if os.path.exists(checkpoint_path):
-        ckpt = torch.load(checkpoint_path, map_location=dev, weights_only=False)
-        state_dict = ckpt["model_state_dict"] if "model_state_dict" in ckpt else ckpt
-        model.load_state_dict(state_dict)
-        print(f"Successfully loaded checkpoint: {checkpoint_path}")
-    else:
-        raise FileNotFoundError(f"Checkpoint not found at: {checkpoint_path}")
-
-    model.eval()
-
-    # 4. Load & preprocess audio
-    noisy_wav, sr = torchaudio.load(input_wav_path)
-    if sr != sample_rate:
-        noisy_wav = torchaudio.functional.resample(noisy_wav, sr, sample_rate)
-    
-    # Downmix to mono and move to device
-    noisy_wav = noisy_wav.mean(dim=0, keepdim=True).to(dev)  # Shape: [1, L]
-    orig_length = noisy_wav.shape[-1]
-
-    # 5. Causal STFT Analysis
-    window = torch.hann_window(window_length=512, device=dev).pow(0.5)
-    with torch.inference_mode():
-        # [1, T, 257] complex spectrogram
-        spec = wav_to_stft(noisy_wav, n_fft=512, hop_length=256, win_length=512, window=window)
-        
-        # Real & imaginary input: [1, 2, T, 257]
-        noisy_input = torch.stack([spec.real, spec.imag], dim=1)
-
-        # 6. Model forward pass (executes SM-DM synthesis)
-        enhanced_stft = model(noisy_input)
-
-        # 7. Inverse STFT Synthesis
-        enhanced_cplx = torch.complex(enhanced_stft[:, 0].float(), enhanced_stft[:, 1].float())
-        enh_wav = stft_to_wav(
-            enhanced_cplx,
-            n_fft=512,
-            hop_length=256,
-            win_length=512,
-            window=window.float(),
-            length=orig_length
-        ).squeeze(0)
-
-    # 8. Save enhanced output
-    os.makedirs(os.path.dirname(output_wav_path) or ".", exist_ok=True)
-    sf.write(output_wav_path, enh_wav.squeeze().cpu().numpy(), sample_rate)
-    print(f"Enhanced audio saved to: {output_wav_path}")
-
-if __name__ == "__main__":
-    enhance_audio(
-        input_wav_path="sample_noisy.wav",
-        output_wav_path="sample_enhanced.wav",
-        checkpoint_path="checkpoint/duofilter_best_model.ckpt"
-    )
-```
-
----
-
-### B. Batch Directory Enhancement
-
-To denoise an entire folder of noisy audio files:
-
-```python
-import glob
-import os
-from enhance import enhance_audio
-
-input_dir = "data/noisy_recordings"
-output_dir = "data/enhanced_recordings"
-wav_files = sorted(glob.glob(os.path.join(input_dir, "*.wav")))
-
-print(f"Found {len(wav_files)} audio files to enhance...")
-for wav_path in wav_files:
-    filename = os.path.basename(wav_path)
-    out_path = os.path.join(output_dir, filename)
-    enhance_audio(input_wav_path=wav_path, output_wav_path=out_path)
-```
-
----
-
-### C. Model Training from Scratch
-
-To train DuoFilter with the **Auditory Masking Threshold (AMT) Loss** and 1D frequency downsampling:
-
-```python
-import torch
-from torch.utils.data import DataLoader
-from DuoFilter import DuoFilter
-from loss import MultiResolutionNormLoss
-from dataset_generator import DynamicMixingDataset
-from ERBFilterBank import wav_to_stft, stft_to_wav
-
-# Hyperparameters
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-batch_size = 32
-epochs = 30
-learning_rate = 5e-4
-segment_samples = 48000  # 3 seconds @ 16 kHz
-
-# 1. Initialize Datasets & DataLoaders
-train_dataset = DynamicMixingDataset(
-    clean_dir="data/clean/train",
-    noise_dir="data/noise/train",
-    rir_dir="data/rir/train",
-    segment_samples=segment_samples,
-    flag=False
-)
-val_dataset = DynamicMixingDataset(
-    clean_dir="data/clean/val",
-    noise_dir="data/noise/val",
-    rir_dir="data/rir/val",
-    segment_samples=segment_samples,
-    flag=True
-)
-
-train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=4, pin_memory=True)
-val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=4)
-
-# 2. Instantiate Model, AMT Loss & Optimizer
-model = DuoFilter(beta=2.0, use_skip_pconv=False, dropout_p=0.1, use_ema_norm=True, use_sm_dm=True).to(device)
-
-# AMT Loss: frequency pre-emphasis gamma=1.5, f0=1000 Hz, asymmetric factor mu=2.0
-criterion = MultiResolutionNormLoss(
-    n_fft=512,
-    fs=16000,
-    fft_sizes=(256, 512, 1024),
-    hop_sizes=(128, 256, 512),
-    gamma=1.5,
-    f0=1000.0,
-    mu=2.0,
-    c=0.3,
-    eps=1e-6
-).to(device)
-
-optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-4)
-scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=2)
-scaler = torch.amp.GradScaler(enabled=(device.type == "cuda"))
-
-window = torch.hann_window(window_length=512, device=device).pow(0.5)
-
-# 3. Training Loop
-for epoch in range(1, epochs + 1):
-    model.train()
-    running_loss = 0.0
-
-    for step, batch in enumerate(train_loader):
-        noisy_wav = batch["noisy_wav"].to(device)       # [B, L]
-        clean_target = batch["clean_target"].to(device) # [B, L]
-        wav_len = noisy_wav.shape[-1]
-
-        optimizer.zero_grad()
-
-        # Forward STFT
-        noisy_spec = wav_to_stft(noisy_wav, 512, 256, 512, window)
-        target_spec = wav_to_stft(clean_target, 512, 256, 512, window)
-        noisy_input = torch.stack([noisy_spec.real, noisy_spec.imag], dim=1)
-        target_stft = torch.stack([target_spec.real, target_spec.imag], dim=1)
-
-        with torch.amp.autocast(device.type, enabled=(device.type == "cuda")):
-            pred_stft = model(noisy_input)
-            
-            # Inverse STFT for time-domain multi-resolution loss
-            pred_cplx = torch.complex(pred_stft[:, 0].float(), pred_stft[:, 1].float())
-            pred_wav = stft_to_wav(pred_cplx, 512, 256, 512, window.float(), length=wav_len)
-            
-            # Compute composite AMT loss
-            loss = criterion(pred_stft, target_stft, pred_wav.unsqueeze(1), clean_target.unsqueeze(1))
-
-        scaler.scale(loss).backward()
-        scaler.unscale_(optimizer)
-        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=5.0)
-        scaler.step(optimizer)
-        scaler.update()
-
-        running_loss += loss.item()
-
-    avg_train_loss = running_loss / len(train_loader)
-    print(f"Epoch [{epoch:02d}/{epochs:02d}] - AMT Train Loss: {avg_train_loss:.4f}")
-
-    torch.save({
-        "epoch": epoch,
-        "model_state_dict": model.state_dict(),
-        "optimizer_state_dict": optimizer.state_dict(),
-        "train_loss": avg_train_loss
-    }, f"checkpoint/duofilter_epoch_{epoch:03d}.ckpt")
-```
-
----
-
-### D. VoiceBank+DEMAND Objective Evaluation
-
-You can execute evaluation directly via the provided CLI script:
-
-```bash
-python eval_voicebank.py \
-    --checkpoint checkpoint/duofilter_best_model.ckpt \
-    --clean_dir data/voicebank_demand/clean_testset_wav \
-    --noisy_dir data/voicebank_demand/noisy_testset_wav \
-    --output_dir results/enhanced \
-    --save_csv results/eval_metrics.csv
-```
-
----
-
-### E. Running with Interactive Notebook (`model.ipynb`)
-
-`model.ipynb` contains the complete end-to-end workflow pre-configured for Kaggle, Google Colab, and local environments:
-1. **Launch JupyterLab:** `jupyter lab model.ipynb`
-2. **Execute Sections Sequentially:**
-   - **Data Mounting & Seeding:** Cells 1–3
-   - **ERB Filterbank, EMANorm, and AMT Loss:** Cells 4–6
-   - **Model Instantiation (1D Kernels + SM-DM):** Cells 7–8
-   - **Mixed-Precision Training Loop:** Cells 9–11
-   - **VoiceBank+DEMAND 824-File Benchmark Evaluation:** Cell 13
-   - **Interactive Audio Player:** Cell 14
-
----
-
-## 7. End-to-End System Pipeline & Tensor Flowchart
+## 2. End-to-End System Pipeline & Tensor Flowchart
 
 The following diagram illustrates the complete tensor lifecycle through DuoFilter, highlighting the **1D frequency kernels** in the encoder/decoder and the **SM-DM decoupled synthesis** at the pipeline output:
 
@@ -583,9 +125,9 @@ flowchart TD
 
 ---
 
-## 8. Mathematical Methodology & Formulations
+## 3. Mathematical Methodology & Formulations
 
-### 8.1 Causal Depthwise-Separable Formulation (DeepFilterNet Heritage)
+### 3.1 Causal Depthwise-Separable Formulation (DeepFilterNet Heritage)
 In standard dense 2D convolution, filtering across space and projection across channels are coupled:
 $$\mathbf{y}(t, f, c_{\text{out}}) = \sum_{c_{\text{in}}=0}^{C_{\text{in}}-1} \sum_{\tau=0}^{k_t-1} \sum_{\phi=-p}^{p} \mathbf{W}(\tau, \phi, c_{\text{in}}, c_{\text{out}}) \mathbf{x}(t - \tau, f - \phi, c_{\text{in}})$$
 Computational complexity scales as $\mathcal{O}(C_{\text{in}} \cdot C_{\text{out}} \cdot k_t \cdot k_f)$.
@@ -604,7 +146,7 @@ $$\frac{1}{64} + \frac{1}{9} \approx 0.0156 + 0.1111 = \mathbf{0.1267} \implies 
 
 ---
 
-### 8.2 1D Frequency-Axis Downsampling & Upsampling Kernels
+### 3.2 1D Frequency-Axis Downsampling & Upsampling Kernels
 
 Modern real-time speech enhancement architectures decouple multi-scale frequency resolution scaling from temporal sequence modeling. While initial feature extraction (`enc0`) captures local spatio-temporal context via $k=(3, 3), s=(1, 1)$, all multi-scale downsampling and upsampling operations use **1D kernels strictly along the frequency ($F$) axis**:
 
@@ -626,7 +168,7 @@ $$\mathbf{h}(t, f, c) = \sum_{\phi=-1}^{1} \mathbf{W}_{\text{dw}}(0, \phi, c) \c
 
 ---
 
-### 8.3 Subband Magnitude Decoupled Masking (SM-DM) Pipeline Output
+### 3.3 Subband Magnitude Decoupled Masking (SM-DM) Pipeline Output
 
 #### The Problem: High-Frequency Phase Smearing in ERB Synthesis
 In standard subband architectures (e.g., GTCRN), a single complex ratio mask $\mathbf{M}_{\text{sub}} \in \mathbb{C}^{B \times T \times 128}$ is projected back to 257 linear bins using the energy-normalized synthesis matrix $\mathbf{W}_{\text{bs}} \in \mathbb{R}^{64 \times 193}$:
@@ -702,7 +244,7 @@ Linear Bins (0 - 2 kHz)      ERB Subbands (2 - 8 kHz)
 
 ---
 
-### 8.4 Auditory Masking Threshold (AMT) & Asymmetric Focal Loss
+### 3.4 Auditory Masking Threshold (AMT) & Asymmetric Focal Loss
 
 Standard speech enhancement loss formulations use Mean Squared Error (MSE) uniformly across all spectral bins:
 $$\mathcal{L} = \alpha \mathcal{L}_{\text{mag}} + \beta \mathcal{L}_{\text{cplx}} + \gamma \mathcal{L}_{\text{MR}}$$
@@ -753,27 +295,27 @@ $$\mathcal{L}_{\text{MR}} = \frac{1}{M} \sum_{m=1}^M \frac{1}{T_m F_m} \sum_{t, 
 
 ---
 
-### 8.5 Asymmetric Dilated Convolutional Block (ADCB)
+### 3.5 Asymmetric Dilated Convolutional Block (ADCB)
 Along the bottleneck frequency dimension $F=16$, the ADCB executes depthwise 1D convolutions with exponentially expanding dilations $d \in \{1, 2, 4\}$:
 $$\mathbf{h}^{(l)} = \mathbf{h}^{(l-1)} + \text{PWConv}\left( \text{Mish}\left( \text{GN}\left( \text{DWConv1D}_{k=3, d_l}(\mathbf{h}^{(l-1)}) \right) \right) \right), \quad l \in \{1, 2, 3\}$$
 $$\text{Receptive Field} = 1 + \sum_{l=1}^{3} (3 - 1) \cdot 2^{l-1} = 1 + 2 + 4 + 8 = \mathbf{15\text{ bins (93.75\% spectral coverage)}}$$
 
 ---
 
-### 8.6 Glasberg & Moore (1990) Psychoacoustic ERB Warping
+### 3.6 Glasberg & Moore (1990) Psychoacoustic ERB Warping
 Mapping between frequency $f$ (in Hz) and ERB rate $E$ (in Cam) follows:
 $$E(f) = 21.4 \cdot \log_{10}\left( 4.37 \cdot \frac{f}{1000} + 1 \right), \quad f(E) = \frac{10^{E / 21.4} - 1}{0.00437}$$
 The high band ($1992.2\text{--}8000\text{ Hz}$, 193 linear bins) is compressed into 64 ERB subbands via $\mathbf{W}_{\text{erb}} \in \mathbb{R}^{64 \times 193}$ and inverted via column-normalized transpose $\mathbf{W}_{\text{bs}} = \mathbf{W}_{\text{erb}}^T \oslash \sum \mathbf{W}_{\text{erb}}^T$.
 
 ---
 
-### 8.7 Amplified Complex Ratio Masking ($\beta = 2.0$)
+### 3.7 Amplified Complex Ratio Masking ($\beta = 2.0$)
 $$M_r(t, f) = \beta \cdot \tanh\left( \frac{z_r(t, f)}{\beta} \right), \quad M_i(t, f) = \beta \cdot \tanh\left( \frac{z_i(t, f)}{\beta} \right), \quad \beta = 2.0$$
 Provides $+6.02\text{ dB}$ (up to $+9.03\text{ dB}$) headroom to invert destructive phase interference under low SNRs.
 
 ---
 
-## 9. Layer-by-Layer Dimension Mapping & Parameter Budget
+## 4. Layer-by-Layer Dimension Mapping & Parameter Budget
 
 | Stage | Module | Type | Kernel / Stride | Input $(B, C, T, F)$ | Output $(B, C, T, F)$ | Parameters | Origin |
 | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -800,7 +342,22 @@ Provides $+6.02\text{ dB}$ (up to $+9.03\text{ dB}$) headroom to invert destruct
 
 ---
 
-## 10. References
+## 5. Empirical Benchmark Results (VoiceBank + DEMAND)
+
+Evaluation on the standard **VoiceBank + DEMAND** test set (824 utterances, unseen speakers `p232` & `p257`, unseen noise types) after fine-tuning the DNS-pretrained DuoFilter model on the **VoiceBank + DEMAND training set**:
+
+| Metric | Noisy | Enhanced | Delta ($\Delta$) |
+| :--- | :---: | :---: | :---: |
+| **PESQ** $\uparrow$ | 1.971 | **2.852** | +0.881 |
+| **STOI** $\uparrow$ | 0.921 | **0.944** | +0.023 |
+| **SI-SDR (dB)** $\uparrow$ | 8.44 | **17.98** | +9.54 |
+| **CSIG** $\uparrow$ | 3.357 | **4.272** | +0.915 |
+| **CBAK** $\uparrow$ | 2.442 | **3.405** | +0.963 |
+| **COVL** $\uparrow$ | 2.637 | **3.577** | +0.940 |
+
+---
+
+## 6. References
 
 1. **GTCRN:** Gao, T., et al. *"GTCRN: Generalized Transpose Convolutional Recurrent Network for Real-Time Speech Enhancement."* IEEE/ACM Transactions on Audio, Speech, and Language Processing.
 2. **DeepFilterNet:** Schröter, H., et al. *"DeepFilterNet: A Low Complexity Speech Enhancement Framework for Full-Band Audio based on Deep Filtering."* ICASSP 2022.
